@@ -321,7 +321,7 @@ This branch has experimental online-play support while loading a game over UDPFS
 
 This is the setup used with a normal UDPFS frontend launch, such as the tested NHDDL setup. It does not require custom `-bsd=udpfs-net` launch arguments.
 
-1. Open this repository's GitHub Actions page, select a successful `CI-compile` run for the `udpfs-online-identity-clean` branch, and download its build artifact. Extract the artifact and the release `.7z` inside it. Do not use the source-code ZIP as the installation package.
+1. Open this repository's GitHub Actions page, select a successful `ps2` workflow run for the commit you want (or download a tagged release), and download its build artifact. Extract the artifact and the release `.7z` inside it (`make release` builds the same package locally). Do not use the source-code ZIP as the installation package.
 2. Back up your working frontend/Neutrino installation, including `neutrino.elf`, `modules/`, `config/`, and your memory-card network profiles. Keep your frontend executable and settings.
 3. Copy the archive's `neutrino.elf` and matching files from `modules/` into the active installation used by your frontend, for example `APPS/NHDDL/`. Keep files from the same build together; replacing the executable alone does not update external modules. The set must include `smap.irx`, `ministack.irx`, `udpfs_ioman.irx`, `udpfs_fhi.irx`, `smap_inet.irx`, `smap_eenet.irx`, and `ee_core.elf`, plus the other supplied dependencies.
 4. Copy the archive's `config/bsd-udpfs-net.toml` into the installation's `config/` directory, but name the installed copy `bsd-udpfs.toml`, replacing the old file only after backing it up:
@@ -347,7 +347,7 @@ file = "smap_eenet.irx"
 env = ["EE"]
 ```
 
-It must not contain a `[[fake]]` block whose `file` is `ENT_SMAP.IRX`; the EENET shim must intercept that module instead. Keep unrelated fake-module entries. The CI build prepares the online configuration in the artifact. The repository's unprocessed TOML template may still contain the older fake entry, so use the successful build artifact rather than copying the raw source template.
+It must not contain a `[[fake]]` block whose `file` is `ENT_SMAP.IRX`; the EENET shim must intercept that module instead. Keep unrelated fake-module entries. The supplied `config/bsd-udpfs-net.toml` already has both shim entries and no `ENT_SMAP.IRX` fake entry; it is the same file in the repository and in the release package.
 
 This filename replacement enables the experimental online module set for ordinary UDPFS launches in that installation. To undo it, restore your backed-up configuration and matching working binaries.
 
