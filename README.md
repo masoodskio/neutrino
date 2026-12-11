@@ -402,13 +402,9 @@ neutrino.elf -bsd=udpfs-net -dvd="udpfs:DVD/Game.iso"
 
 For this alternative only, put your IP settings in `bsd-udpfs-net.toml`. Use one method consistently: normal UDPFS launch with the online configuration installed as `bsd-udpfs.toml`, or explicit `-bsd=udpfs-net` with `bsd-udpfs-net.toml`. The explicit flag is not needed for the normal-launcher instructions above.
 
-### Experimental status and known limitations
+### Experimental status
 
-- An earlier development build (`111254b`) reached the lobby and joined a match in Star Wars Battlefront II v1.01 (`SLUS_212.40`) over UDPFS using an existing `SCE/Ethernet` profile. This is a limited hardware test, not certification of every subsequent build or every game.
-- Network setup can still show a greyed-out `SCE/SMAP` entry. Device identity/profile matching remains under investigation; do not delete a working profile merely to remove that entry. Ratchet & Clank online compatibility is not confirmed.
-- Stop/unload and repeated network-stack entry are not fully supported. Restart the console between failed attempts rather than relying on repeated online-menu re-entry.
-- UDPFS disc reads and game packets share Ethernet and IOP resources. Heavy reads can cause contention; sustained gameplay performance has not been comprehensively measured.
-- Keep a known-working backup and report the build commit, game ID/version, frontend, and whether failure occurs during boot, network setup, login, or gameplay. Do not publish passwords or other private network credentials.
+Online play over UDPFS is experimental. UDPFS disc reads and the game's network traffic share the PS2's Ethernet adapter and IOP resources, so heavy disc reads can compete with online play.
 
 ## Third-Party Loaders
 The following third-party projects use neutrino:
