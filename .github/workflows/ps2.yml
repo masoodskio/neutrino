@@ -2,8 +2,9 @@
 # Builds with the commits its ps2max.deps names (LLVM, maxsdk), through the
 # reusable build of ps2max32/docker. Every push and PR: the release package
 # (neutrino.elf, config/, modules/, the udpfs server) as an artifact; a tag
-# v*: also a GitHub release with it. Every push to master: the rolling
-# "latest" pre-release, replaced with that build's package.
+# v*: also a GitHub release with it. Every push to master: a numbered release
+# (v<upstream version>-online.<n>, n counting up) and the rolling "latest"
+# pre-release, both with that build's package.
 name: ps2
 
 on:
@@ -29,30 +30,46 @@ jobs:
         make OUT=$PWD/out release
       artifacts: releases/*.7z
 
-  # The rolling "latest" pre-release: the package of every push to master.
-  # (git describe in the Makefile already skips the "latest" tag.)
-  latest:
+  # Every push to master: the next numbered release, v<base>-online.<n>, where
+# <base> is the newest upstream version tag (vX.Y.Z) and <n> counts up from 1
+# for each base; and the rolling "latest" pre-release, replaced. Tags made
+# with GITHUB_TOKEN don't start another run of this workflow.
+  release:
     needs: ps2
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     concurrency:
-      group: latest-release
-      cancel-in-progress: true
+      group: release
+      cancel-in-progress: false
     steps:
       - uses: actions/download-artifact@v4
         with:
           pattern: neutrino-*
           path: dist
           merge-multiple: true
-      - name: Replace the latest pre-release
+      - name: Numbered release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           files=$(find dist -name '*.7z')
           test -n "$files"
+          tags=$(gh api --paginate "repos/$GH_REPO/tags" --jq '.[].name')
+          base=$(echo "$tags" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          test -n "$base"
+          last=$(echo "$tags" | grep -E "^${base//./\\.}-online\.[0-9]+$" | sed 's/.*-online\.//' | sort -n | tail -n1 || true)
+          tag="$base-online.$(( ${last:-0} + 1 ))"
+          echo "Releasing $tag"
+          gh release create "$tag" $files --target "$GITHUB_SHA" --latest \
+            --title "$tag" --generate-notes
+      - name: Replace the latest pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          files=$(find dist -name '*.7z')
           gh release delete latest --yes --cleanup-tag || true
           gh api -X DELETE "repos/$GH_REPO/git/refs/tags/latest" || true
-          gh release create latest $files --prerelease --target "$GITHUB_SHA" \
+          gh release create latest $files --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Latest build (${GITHUB_SHA::7})" \
             --notes "Automatic build of master at $GITHUB_SHA. Replaced on every push to master."
