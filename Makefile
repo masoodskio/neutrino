@@ -11,7 +11,7 @@ all: iop ee
 
 # The IOP modules, with LLVM (iop/Rules.make): $(OUT)/irx/*.irx
 IOP_MODULES = allowdvdv atad_emu bdfs cdvdfsv cdvdman_emu cdvdman_esr1 cdvdman_esr2 fakemod fhi_bd gapfill hdlfs \
-              imgdrv mc_emu ministack mx4sio patch_freemem patch_membo patch_rc_uya smap udpbd usbd_null
+              imgdrv mc_emu ministack mx4sio patch_freemem patch_membo patch_rc_uya smap smap_eenet smap_inet udpbd usbd_null
 IOP_MAKE    = $(MAKE) OUT=$(OUT) DEBUG=$(IOPCORE_DEBUG)
 
 IOP_TARGETS = $(IOP_MODULES:%=iop-%) iop-memcheck iop-dev9 iop-udpfs iop-smb iop-nfs iop-mmce iop-dvrfile
@@ -81,6 +81,8 @@ copy:
 	cp $(OUT)/irx/udpbd.irx                 ee/loader/modules
 	cp $(OUT)/irx/smap.irx                   ee/loader/modules
 	cp $(OUT)/irx/ministack.irx         ee/loader/modules
+	cp $(OUT)/irx/smap_inet.irx         ee/loader/modules
+	cp $(OUT)/irx/smap_eenet.irx        ee/loader/modules
 	cp $(OUT)/irx/udpfs_bd.irx              ee/loader/modules
 	cp $(OUT)/irx/udpfs_ioman.irx           ee/loader/modules
 	cp $(OUT)/irx/udpfs_fhi.irx             ee/loader/modules
