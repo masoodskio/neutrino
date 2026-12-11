@@ -3,7 +3,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <string.h>
-_off64_t lseek64(int __filedes, _off64_t __offset, int __whence); // should be in unistd.h
+long long lseek64(int fd, long long offset, int whence);
 
 // PS2SDK
 #include <kernel.h>      // nopdelay
@@ -67,6 +67,7 @@ int fhi_config_init(struct SModList *ml)
         { "udpfs_fhi.irx", &ops_fileid, sizeof(struct fhi_fileid),         (void **)&g_fileid },
         { "smb_fhi.irx",   &ops_smb,    sizeof(struct fhi_smb),            (void **)&g_smb    },
         { "nfs_fhi.irx",   &ops_nfs,    sizeof(struct fhi_nfs),            (void **)&g_nfs    },
+        { "dvrfile_fhi.irx", &ops_fileid, sizeof(struct fhi_fileid),       (void **)&g_fileid },
     };
     unsigned int i;
 
@@ -121,7 +122,7 @@ int fhi_add_file(int fhi_fid, const char *path, int flags)
 static int backend_bd_add_file_fd(int fhi_fid, int fd, const char *path)
 {
     int i, iop_fd;
-    _off64_t size;
+    long long size;
     unsigned int frag_start = 0;
     struct fhi_bd_file *frag = &g_bd->file[fhi_fid];
 
@@ -160,7 +161,7 @@ static int backend_bd_add_file_fd(int fhi_fid, int fd, const char *path)
 
 // ---------------------------------------------------------------------------
 // Backend: FILEID (pre-opened file handles)
-// Shared by both mmcefhi.irx and udpfs_fhi.irx
+// Shared by mmcefhi.irx, udpfs_fhi.irx and dvrfile_fhi.irx
 // ---------------------------------------------------------------------------
 static int backend_fileid_add_file_fd(int fhi_fid, int fd, const char *path)
 {
@@ -174,7 +175,7 @@ static int backend_fileid_add_file_fd(int fhi_fid, int fd, const char *path)
     }
 
     g_fileid->file[fhi_fid].id   = fileXioIoctl2(iop_fd, 0x80, NULL, 0, NULL, 0);
-    g_fileid->file[fhi_fid].size = lseek64(iop_fd, 0, SEEK_END);
+    g_fileid->file[fhi_fid].size = lseek64(fd, 0, SEEK_END);
 
     return 0;
 }

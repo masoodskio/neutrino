@@ -5,7 +5,8 @@
 #include <unistd.h>
 #include <string.h>
 #include <malloc.h>
-_off64_t lseek64 (int __filedes, _off64_t __offset, int __whence); // should be defined in unistd.h ???
+#include <inttypes.h>
+long long lseek64(int fd, long long offset, int whence);
 
 // PS2SDK
 #include <kernel.h>
@@ -13,7 +14,7 @@ _off64_t lseek64 (int __filedes, _off64_t __offset, int __whence); // should be 
 #include <stdint.h>
 #include <loadfile.h>
 #include <iopcontrol.h>
-#include <libcdvd-common.h>
+#include <libcdvd.h>
 #include <sifrpc.h>
 #include <iopheap.h>
 #include <sbv_patches.h>
@@ -43,11 +44,6 @@ _off64_t lseek64 (int __filedes, _off64_t __offset, int __whence); // should be 
 #include <fileXio_rpc.h>
 #include <io_common.h>
 
-DISABLE_PATCHED_FUNCTIONS();      // Disable the patched functionalities
-DISABLE_EXTRA_TIMERS_FUNCTIONS(); // Disable the extra functionalities for timers
-PS2_DISABLE_AUTOSTART_PTHREAD();  // Disable pthread functionality
-void _libcglue_timezone_update() {}; // Disable timezone update
-void _libcglue_rtc_update() {}; // Disable rtc update
 
 struct SModule mod_ee_core;
 
@@ -67,6 +63,7 @@ void print_usage()
     printf("                    - mmce   (file system)\n");
     printf("                    - smb    (file system, read-only)\n");
     printf("                    - nfs    (file system, read-only)\n");
+    printf("                    - dvr    (file system, PSX DVR)\n");
     printf("\n");
     printf("  -bsdfs=<driver>   Backing store fileystem drivers used for block device, supported are:\n");
     printf("                    - exfat (default)\n");
@@ -102,9 +99,7 @@ void print_usage()
     printf("  -gc=<compat>      Game compatibility modes, supported are:\n");
     printf("                    - 0: IOP: Fast reads (sceCdRead)\n");
     printf("                    - 1: dummy\n");
-    printf("                    - 2: IOP: Sync reads (sceCdRead)\n");
     printf("                    - 3: EE : Unhook syscalls\n");
-    printf("                    - 5: IOP: Emulate DVD-DL\n");
     printf("                    - 7: IOP: Fix game buffer overrun\n");
     printf("                    Multiple options possible, for example -gc=23\n");
     printf("\n");
@@ -282,7 +277,7 @@ static int parse_gsm_flags(void)
  * Detects DVD-DL by checking for a second PVD at layer0_lba_size.
  * Returns 0 on success, -1 on error.
  */
-static int setup_dvd_iso(const char *path, off_t *out_iso_size,
+static int setup_dvd_iso(const char *path, int64_t *out_iso_size,
                          uint32_t *out_layer1_lba_start)
 {
     int fd;
@@ -423,7 +418,7 @@ int main(int argc, char *argv[])
     int fd_system_cnf;
     char system_cnf_data[128] = {0};
     char romver[16];
-    off_t iso_size = 0;
+    int64_t iso_size = 0;
     uint32_t layer1_lba_start = 0;
     int iELFArgcStart;
 
@@ -654,9 +649,9 @@ int main(int argc, char *argv[])
             return -1;
         }
 
-        // mmce, udpfs, smb and nfs devices don't have a filesystem layer
+        // mmce, udpfs, smb, nfs and dvr devices don't have a filesystem layer
         if ((!strcmp(sys.sBSD, "mmce")) || (!strcmp(sys.sBSD, "udpfs")) || (!strcmp(sys.sBSD, "smb")) ||
-            (!strcmp(sys.sBSD, "nfs")))
+            (!strcmp(sys.sBSD, "nfs")) || (!strcmp(sys.sBSD, "dvr")))
             sys.sBSDFS = "no";
 
         if (!strcmp(sys.sBSDFS, "no")) {
@@ -700,6 +695,11 @@ int main(int argc, char *argv[])
     /*
      * Load all needed files before rebooting the IOP
      */
+    // The game ID is read from the disc after the reboot: read the per-game
+    // configs and their modules now, for any game
+    if (strcmp(sys.sELFFile, "auto") == 0 && sys.bQuickBoot == 0)
+        config_preload_compat(toml_compat.toptab);
+
     mod_ee_core.sFileName = sys.eecore_elf;
     if (module_load(&mod_ee_core) < 0) {
         printf("ERROR: failed to load ee_core\n");
@@ -725,11 +725,26 @@ int main(int argc, char *argv[])
         /*
          * Reboot IOP into Load Environment (LE)
          */
-        printf("Reboot IOP into Load Environment (LE)\n");
+        if (!strcmp(sys.sBSD, "dvr"))
+            printf("Switch to PSX mode and reboot IOP into Load Environment (LE)\n");
+        else
+            printf("Reboot IOP into Load Environment (LE)\n");
         SifExitIopHeap();
         SifLoadFileExit();
         SifExitRpc();
         SifInitRpc(0);
+        if (!strcmp(sys.sBSD, "dvr")) {
+            // A PSX DVR: an IOP reboot with the OSD's configuration, then
+            // S-command 0x29 (the switch to PSX mode, as #228 does it)
+            uint8_t in[4] = {0};
+            uint8_t out[16];
+            while (!SifIopReset("rom0:UDNL rom0:OSDCNF", 0)) {};
+            while (!SifIopSync()) {};
+            SifInitRpc(0);
+            sceCdInit(SCECdINoD);
+            sceCdApplySCmd(0x29, in, sizeof(in), out);
+            sceCdInit(SCECdEXIT);
+        }
         while(!SifIopReset("", 0)){};
         while(!SifIopSync()) {};
         SifInitRpc(0);
@@ -842,6 +857,22 @@ int main(int argc, char *argv[])
                     printf("         -elf='%s'\n", sys.sELFFile);
                 }
                 return -1;
+            }
+
+            // Its modules: preloaded, or (QuickBoot) still readable
+            config_preload_fill(&drv.mod);
+            for (i = 0; i < drv.mod.count; i++) {
+                struct SModule *pm = &drv.mod.mod[i];
+                if (!(pm->env & MOD_ENV_EE) || pm->pData != NULL)
+                    continue;
+                if (sys.bQuickBoot == 0 || module_load(pm) < 0) {
+                    printf("ERROR: module %s of the per-game config for %s is not loaded\n", pm->sFileName, sGameID);
+                    if (sys.bQuickBoot == 0) {
+                        printf("       To enable full per-game config support, re-run with:\n");
+                        printf("         -elf='%s'\n", sys.sELFFile);
+                    }
+                    return -1;
+                }
             }
         }
         // Now free the entire compat.toml table, we no longer need it
@@ -1170,10 +1201,10 @@ int main(int argc, char *argv[])
     , sys.cdvdman.disk_id[4]);
     set_cdvdman->disk_id_int = sys.cdvdman.disk_id_int;
     printf("EE CORE settings:\n");
-    printf("- flags     = 0x%lx\n", set_ee_core->flags);
-    printf("- iop_rm[0] = %ld\n",   set_ee_core->iop_rm[0]);
-    printf("- iop_rm[1] = %ld\n",   set_ee_core->iop_rm[1]);
-    printf("- iop_rm[2] = %ld\n",   set_ee_core->iop_rm[2]);
+    printf("- flags     = 0x%" PRIx32 "\n", set_ee_core->flags);
+    printf("- iop_rm[0] = %" PRIu32 "\n", set_ee_core->iop_rm[0]);
+    printf("- iop_rm[1] = %" PRIu32 "\n", set_ee_core->iop_rm[1]);
+    printf("- iop_rm[2] = %" PRIu32 "\n", set_ee_core->iop_rm[2]);
     printf("- mod_base  = 0x%p\n",  set_ee_core->ModStorageStart);
     printf("- args:\n");
     for (int i = 0; i < ee_core_argc; i++) {

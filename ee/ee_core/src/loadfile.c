@@ -23,10 +23,8 @@
 
 #include <loadfile.h>
 #include <iopheap.h>
-#include <fcntl.h>
-#include <unistd.h>
 
-extern int _iop_reboot_count; // defined in libkernel (iopcontrol.c)
+extern int _iop_reboot_count; // defined in mini (sifrpc.c)
 extern SifRpcClientData_t _lf_cd;
 extern int _lf_init;
 
@@ -200,7 +198,7 @@ int SifSearchModuleByAddress(const void *ptr)
 }
 #endif
 
-#ifdef F__SifLoadElfPart
+//#ifdef F__SifLoadElfPart
 int _SifLoadElfPart(const char *path, const char *secname, t_ExecData *data, int fno)
 {
     struct _lf_elf_load_arg arg;
@@ -225,7 +223,7 @@ int _SifLoadElfPart(const char *path, const char *secname, t_ExecData *data, int
     } else
         return -SCE_ELOADMISS;
 }
-#endif
+//#endif
 
 #if defined(F_SifLoadElfPart)
 int SifLoadElfPart(const char *path, const char *secname, t_ExecData *data)
@@ -234,13 +232,13 @@ int SifLoadElfPart(const char *path, const char *secname, t_ExecData *data)
 }
 #endif
 
-#if defined(F_SifLoadElf)
+//#if defined(F_SifLoadElf)
 int SifLoadElf(const char *path, t_ExecData *data)
 {
     u32 secname = 0x6c6c61; /* "all" */
     return _SifLoadElfPart(path, (char *)&secname, data, LF_F_ELF_LOAD);
 }
-#endif
+//#endif
 
 #if defined(F_SifLoadElfEncrypted)
 int SifLoadElfEncrypted(const char *path, t_ExecData *data)
@@ -367,6 +365,10 @@ int _SifExecModuleBuffer(const void *ptr, u32 size, u32 arg_len, const char *arg
     int res;
     unsigned int qid;
 
+    // No module data (the loader could not read the file)
+    if (size == 0)
+        return -E_IOP_NO_MEMORY;
+
     /* Round the size up to the nearest 16 bytes. */
     size = (size + 15) & -16;
 
@@ -388,11 +390,14 @@ int _SifExecModuleBuffer(const void *ptr, u32 size, u32 arg_len, const char *arg
     ptemp = SifAllocIopHeap((freemem - size) / 2);
 
     // Allocate module buffer
-    if (!(iop_addr = SifAllocIopHeap(size)))
-        return -E_IOP_NO_MEMORY;
+    iop_addr = SifAllocIopHeap(size);
 
-    // Free temp buffer
-    SifFreeIopHeap(ptemp);
+    // Free temp buffer, also when the module buffer could not be allocated
+    if (ptemp != NULL)
+        SifFreeIopHeap(ptemp);
+
+    if (iop_addr == NULL)
+        return -E_IOP_NO_MEMORY;
 
     dmat.src  = (void *)ptr;
     dmat.dest = iop_addr;

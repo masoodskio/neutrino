@@ -1,129 +1,121 @@
 EESIO_DEBUG?=0
 IOPCORE_DEBUG?=0
 
-clean:
-	$(MAKE) -C iop/atad_emu      clean
-	$(MAKE) -C iop/bdfs          clean
-	$(MAKE) -C iop/cdvdfsv       clean
-	$(MAKE) -C iop/cdvdman_emu   clean
-	$(MAKE) -C iop/cdvdman_esr1  clean
-	$(MAKE) -C iop/cdvdman_esr2  clean
-	$(MAKE) -C iop/dev9          clean DEV9_HIDDEN=1
-	$(MAKE) -C iop/dev9          clean DEV9_NO_SHUTDOWN=1
-	$(MAKE) -C iop/fakemod       clean
-	$(MAKE) -C iop/fhi_bd        clean
-	$(MAKE) -C iop/gapfill       clean
-	$(MAKE) -C iop/hdlfs         clean
-	$(MAKE) -C iop/imgdrv        clean
-	$(MAKE) -C iop/mc_emu        clean
-	$(MAKE) -C iop/memcheck      clean
-	$(MAKE) -C iop/patch_freemem clean
-	$(MAKE) -C iop/patch_membo   clean
-	$(MAKE) -C iop/patch_rc_uya  clean
-	$(MAKE) -C iop/smap          clean
-	$(MAKE) -C iop/smap_inet     clean
-	$(MAKE) -C iop/smap_eenet    clean
-	$(MAKE) -C iop/ministack     clean
-	$(MAKE) -C iop/udpbd         clean
-	$(MAKE) -C iop/udpfs         clean UDPFS_BD=1
-	$(MAKE) -C iop/udpfs         clean UDPFS_IOMAN=1
-	$(MAKE) -C iop/udpfs         clean UDPFS_FHI=1
-	$(MAKE) -C iop/smb           clean SMB_IOMAN=1
-	$(MAKE) -C iop/smb           clean SMB_FHI=1
-	$(MAKE) -C iop/nfs           clean NFS_IOMAN=1
-	$(MAKE) -C iop/nfs           clean NFS_FHI=1
-	$(MAKE) -C iop/usbd_null     clean
-	$(MAKE) -C ee/ee_core        clean
-	$(MAKE) -C ee/loader         clean
+PS2MAX ?= $(abspath $(CURDIR)/../..)
+OUT    ?= $(PS2MAX)/build/apps/neutrino
+# ps2sdk's prebuilt IOP modules
+PS2MAX_PS2DEV ?= $(abspath $(PS2MAX)/../ps2dev/install)
+PS2MAX_IRX    ?= $(PS2MAX_PS2DEV)/ps2sdk/iop/irx
 
-all:
-	$(MAKE) -C iop/atad_emu      all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/bdfs          all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/cdvdfsv       all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/cdvdman_emu   all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/cdvdman_esr1  all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/cdvdman_esr2  all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/dev9          all DEBUG=$(IOPCORE_DEBUG) DEV9_HIDDEN=1
-	$(MAKE) -C iop/dev9          all DEBUG=$(IOPCORE_DEBUG) DEV9_NO_SHUTDOWN=1
-	$(MAKE) -C iop/fakemod       all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/fhi_bd        all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/gapfill       all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/hdlfs         all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/imgdrv        all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/mc_emu        all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/memcheck      all DEBUG=1
-	$(MAKE) -C iop/patch_freemem all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/patch_membo   all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/patch_rc_uya  all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/smap          all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/smap_inet     all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/smap_eenet    all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/ministack     all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/udpbd         all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C iop/udpfs         all DEBUG=$(IOPCORE_DEBUG) UDPFS_BD=1
-	$(MAKE) -C iop/udpfs         all DEBUG=$(IOPCORE_DEBUG) UDPFS_IOMAN=1
-	$(MAKE) -C iop/udpfs         all DEBUG=$(IOPCORE_DEBUG) UDPFS_FHI=1
-	$(MAKE) -C iop/smb           all DEBUG=$(IOPCORE_DEBUG) SMB_IOMAN=1
-	$(MAKE) -C iop/smb           all DEBUG=$(IOPCORE_DEBUG) SMB_FHI=1
-	$(MAKE) -C iop/nfs           all DEBUG=$(IOPCORE_DEBUG) NFS_IOMAN=1
-	$(MAKE) -C iop/nfs           all DEBUG=$(IOPCORE_DEBUG) NFS_FHI=1
-	$(MAKE) -C iop/usbd_null     all DEBUG=$(IOPCORE_DEBUG)
-	$(MAKE) -C ee/ee_core        all EESIO_DEBUG=$(EESIO_DEBUG)
-	$(MAKE) -C ee/loader         all DEBUG=0
+all: iop ee
+
+# The IOP modules, with LLVM (iop/Rules.make): $(OUT)/irx/*.irx
+IOP_MODULES = allowdvdv atad_emu bdfs cdvdfsv cdvdman_emu cdvdman_esr1 cdvdman_esr2 fakemod fhi_bd gapfill hdlfs \
+              imgdrv mc_emu ministack mx4sio patch_freemem patch_membo patch_rc_uya smap smap_eenet smap_inet udpbd usbd_null
+IOP_MAKE    = $(MAKE) OUT=$(OUT) DEBUG=$(IOPCORE_DEBUG)
+
+IOP_TARGETS = $(IOP_MODULES:%=iop-%) iop-memcheck iop-dev9 iop-udpfs iop-smb iop-nfs iop-mmce iop-dvrfile
+
+iop: $(IOP_TARGETS)
+
+# ps2sdk's import libraries (ILB files from its IOP headers, maxsdk's mkilb.py),
+# once for all the modules: iop.mk's rule, through any module
+$(IOP_TARGETS): iop-ilb
+iop-ilb:
+	$(IOP_MAKE) -C iop/smap $(OUT)/ilb/ps2sdk.rsp
+
+$(IOP_MODULES:%=iop-%): iop-%:
+	$(IOP_MAKE) -C iop/$*
+iop-memcheck:
+	$(IOP_MAKE) -C iop/memcheck DEBUG=1
+iop-dev9:
+	$(IOP_MAKE) -C iop/dev9 DEV9_HIDDEN=1
+	$(IOP_MAKE) -C iop/dev9 DEV9_NO_SHUTDOWN=1
+iop-udpfs:
+	$(IOP_MAKE) -C iop/udpfs UDPFS_BD=1
+	$(IOP_MAKE) -C iop/udpfs UDPFS_IOMAN=1
+	$(IOP_MAKE) -C iop/udpfs UDPFS_FHI=1
+iop-smb:
+	$(IOP_MAKE) -C iop/smb SMB_IOMAN=1
+	$(IOP_MAKE) -C iop/smb SMB_FHI=1
+iop-nfs:
+	$(IOP_MAKE) -C iop/nfs NFS_IOMAN=1
+	$(IOP_MAKE) -C iop/nfs NFS_FHI=1
+iop-mmce:
+	$(IOP_MAKE) -C iop/mmce
+	$(IOP_MAKE) -C iop/mmce MMCE_FHI=1
+iop-dvrfile:
+	$(IOP_MAKE) -C iop/dvrfile DVRFILE_FS=1
+	$(IOP_MAKE) -C iop/dvrfile DVRFILE_FHI=1
+
+# The EE side, with LLVM on ee/mini: ee_core.elf, neutrino.elf (packed by ee/packer)
+ee:
+	$(MAKE) -C ee/ee_core all OUT=$(OUT) EESIO_DEBUG=$(EESIO_DEBUG)
+	$(MAKE) -C ee/loader  all OUT=$(OUT) DEBUG=0
+
+clean:
+	rm -rf $(OUT)
+
+.PHONY: all iop ee clean copy copy_extra $(IOP_TARGETS) iop-ilb
 
 copy:
 	rm -rf ee/loader/modules
 	mkdir -p ee/loader/modules
-	cp iop/atad_emu/irx/atad_emu.irx           ee/loader/modules
-	cp iop/bdfs/irx/bdfs.irx                   ee/loader/modules
-	cp iop/cdvdfsv/irx/cdvdfsv.irx             ee/loader/modules
-	cp iop/cdvdman_emu/irx/cdvdman_emu.irx     ee/loader/modules
-	cp iop/cdvdman_esr1/irx/cdvdman_esr1.irx   ee/loader/modules
-	cp iop/cdvdman_esr2/irx/cdvdman_esr2.irx   ee/loader/modules
-	cp iop/dev9/irx/dev9_hidden.irx            ee/loader/modules
-	cp iop/dev9/irx/dev9_ns.irx                ee/loader/modules
-	cp iop/fakemod/irx/fakemod.irx             ee/loader/modules
-	cp iop/fhi_bd/irx/fhi_bd.irx               ee/loader/modules
-	cp iop/hdlfs/irx/hdlfs.irx                 ee/loader/modules
-	cp iop/imgdrv/irx/imgdrv.irx               ee/loader/modules
-	cp iop/mc_emu/irx/mc_emu.irx               ee/loader/modules
-	cp iop/patch_freemem/irx/patch_freemem.irx ee/loader/modules
-	cp iop/patch_membo/irx/patch_membo.irx     ee/loader/modules
-	cp iop/patch_rc_uya/irx/patch_rc_uya.irx   ee/loader/modules
-	cp iop/udpbd/irx/udpbd.irx                 ee/loader/modules
-	cp iop/smap/irx/smap.irx                   ee/loader/modules
-	cp iop/smap_inet/irx/smap_inet.irx         ee/loader/modules
-	cp iop/smap_eenet/irx/smap_eenet.irx       ee/loader/modules
-	cp iop/ministack/irx/ministack.irx         ee/loader/modules
-	cp iop/udpfs/irx/udpfs_bd.irx              ee/loader/modules
-	cp iop/udpfs/irx/udpfs_ioman.irx           ee/loader/modules
-	cp iop/udpfs/irx/udpfs_fhi.irx             ee/loader/modules
-	cp iop/smb/irx/smb_ioman.irx               ee/loader/modules
-	cp iop/smb/irx/smb_fhi.irx                 ee/loader/modules
-	cp iop/nfs/irx/nfs_ioman.irx               ee/loader/modules
-	cp iop/nfs/irx/nfs_fhi.irx                 ee/loader/modules
-	cp ee/ee_core/ee_core.elf                  ee/loader/modules
-	cp $(PS2SDK)/iop/irx/udnl.irx              ee/loader/modules
-	cp $(PS2SDK)/iop/irx/udnl-t300.irx         ee/loader/modules
-	cp $(PS2SDK)/iop/irx/eesync.irx            ee/loader/modules
-	cp $(PS2SDK)/iop/irx/iomanX.irx            ee/loader/modules
-	cp $(PS2SDK)/iop/irx/fileXio.irx           ee/loader/modules
-	cp $(PS2SDK)/iop/irx/bdm.irx               ee/loader/modules
-	cp $(PS2SDK)/iop/irx/bdmfs_fatfs.irx       ee/loader/modules
-	cp $(PS2SDK)/iop/irx/ata_bd.irx            ee/loader/modules
-	cp $(PS2SDK)/iop/irx/ps2hdd-bdm.irx        ee/loader/modules
-	cp $(PS2SDK)/iop/irx/usbd_mini.irx         ee/loader/modules
-	cp $(PS2SDK)/iop/irx/usbmass_bd_mini.irx   ee/loader/modules
-	cp $(PS2SDK)/iop/irx/mx4sio_bd_mini.irx    ee/loader/modules
-	cp $(PS2SDK)/iop/irx/iLinkman.irx          ee/loader/modules
-	cp $(PS2SDK)/iop/irx/IEEE1394_bd_mini.irx  ee/loader/modules
-	cp $(PS2SDK)/iop/irx/mmceman.irx           ee/loader/modules
-	cp $(PS2SDK)/iop/irx/mmcefhi.irx           ee/loader/modules
+	cp $(OUT)/irx/allowdvdv.irx          ee/loader/modules
+	cp $(OUT)/irx/atad_emu.irx           ee/loader/modules
+	cp $(OUT)/irx/bdfs.irx                   ee/loader/modules
+	cp $(OUT)/irx/cdvdfsv.irx             ee/loader/modules
+	cp $(OUT)/irx/cdvdman_emu.irx     ee/loader/modules
+	cp $(OUT)/irx/cdvdman_esr1.irx   ee/loader/modules
+	cp $(OUT)/irx/cdvdman_esr2.irx   ee/loader/modules
+	cp $(OUT)/irx/dev9_hidden.irx            ee/loader/modules
+	cp $(OUT)/irx/dev9_ns.irx                ee/loader/modules
+	cp $(OUT)/irx/fakemod.irx             ee/loader/modules
+	cp $(OUT)/irx/fhi_bd.irx               ee/loader/modules
+	cp $(OUT)/irx/hdlfs.irx                 ee/loader/modules
+	cp $(OUT)/irx/imgdrv.irx               ee/loader/modules
+	cp $(OUT)/irx/mc_emu.irx               ee/loader/modules
+	cp $(OUT)/irx/patch_freemem.irx ee/loader/modules
+	cp $(OUT)/irx/patch_membo.irx     ee/loader/modules
+	cp $(OUT)/irx/patch_rc_uya.irx   ee/loader/modules
+	cp $(OUT)/irx/udpbd.irx                 ee/loader/modules
+	cp $(OUT)/irx/smap.irx                   ee/loader/modules
+	cp $(OUT)/irx/ministack.irx         ee/loader/modules
+	cp $(OUT)/irx/smap_inet.irx         ee/loader/modules
+	cp $(OUT)/irx/smap_eenet.irx        ee/loader/modules
+	cp $(OUT)/irx/udpfs_bd.irx              ee/loader/modules
+	cp $(OUT)/irx/udpfs_ioman.irx           ee/loader/modules
+	cp $(OUT)/irx/udpfs_fhi.irx             ee/loader/modules
+	cp $(OUT)/irx/smb_ioman.irx               ee/loader/modules
+	cp $(OUT)/irx/smb_fhi.irx                 ee/loader/modules
+	cp $(OUT)/irx/nfs_ioman.irx               ee/loader/modules
+	cp $(OUT)/irx/nfs_fhi.irx                 ee/loader/modules
+	cp $(OUT)/ee_core.elf                  ee/loader/modules
+	cp $(OUT)/neutrino.elf $(OUT)/version.txt ee/loader
+	cp $(PS2MAX_IRX)/udnl.irx              ee/loader/modules
+	cp $(PS2MAX_IRX)/udnl-t300.irx         ee/loader/modules
+	cp $(PS2MAX_IRX)/eesync.irx            ee/loader/modules
+	cp $(PS2MAX_IRX)/iomanX.irx            ee/loader/modules
+	cp $(PS2MAX_IRX)/fileXio.irx           ee/loader/modules
+	cp $(PS2MAX_IRX)/bdm.irx               ee/loader/modules
+	cp $(PS2MAX_IRX)/bdmfs_fatfs.irx       ee/loader/modules
+	cp $(PS2MAX_IRX)/ata_bd.irx            ee/loader/modules
+	cp $(PS2MAX_IRX)/ps2hdd-bdm.irx        ee/loader/modules
+	cp $(PS2MAX_IRX)/usbd_mini.irx         ee/loader/modules
+	cp $(PS2MAX_IRX)/usbmass_bd_mini.irx   ee/loader/modules
+	cp $(OUT)/irx/mx4sio_bd_mini.irx          ee/loader/modules
+	cp $(PS2MAX_IRX)/iLinkman.irx          ee/loader/modules
+	cp $(PS2MAX_IRX)/IEEE1394_bd_mini.irx  ee/loader/modules
+	cp $(OUT)/irx/mmceman.irx                 ee/loader/modules
+	cp $(OUT)/irx/mmcefhi.irx                 ee/loader/modules
+	cp $(OUT)/irx/dvrfile.irx                 ee/loader/modules
+	cp $(OUT)/irx/dvrfile_fhi.irx             ee/loader/modules
+	cp $(PS2MAX_IRX)/dvrdrv.irx            ee/loader/modules
 
 copy_extra:
-	cp iop/gapfill/irx/gapfill.irx             ee/loader/modules
-	cp iop/memcheck/irx/memcheck.irx           ee/loader/modules
-	cp iop/usbd_null/irx/usbd_null.irx         ee/loader/modules
+	cp $(OUT)/irx/gapfill.irx             ee/loader/modules
+	cp $(OUT)/irx/memcheck.irx           ee/loader/modules
+	cp $(OUT)/irx/usbd_null.irx         ee/loader/modules
 
 format:
 	find . -type f -a \( -iname \*.h -o -iname \*.c \) | xargs clang-format -i
@@ -137,6 +129,7 @@ run_mmce_qb: all copy copy_extra
 	$(MAKE) -C ee/loader run_mmce_qb
 
 # Copy neutrino to UDPBD shared drive, then run nhddl
+PS2_IP ?= 192.168.1.10
 UDPBD_BD = /dev/zd0p1
 run_nhddl: all copy copy_extra
 	mkdir -p temp
@@ -148,7 +141,7 @@ run_nhddl: all copy copy_extra
 	sudo cp    ee/loader/version.txt  temp
 	sudo umount $(UDPBD_BD)
 	rmdir temp
-	ps2client -h 192.168.1.10 execee host:nhddl.elf
+	ps2client -h $(PS2_IP) execee host:nhddl.elf
 
 # Start on PCSX2
 sim: all copy copy_extra
@@ -158,7 +151,7 @@ sim: all copy copy_extra
 sim_mount:
 	losetup -Pf ee/loader/bd_exfat.raw
 
-RELEASE_DIR = ./releases/neutrino_$(shell git describe --tags --exclude=latest)
+RELEASE_DIR = ./releases/neutrino_$(shell git describe --tags --exclude=latest --always)
 release: all copy
 	mkdir -p                     $(RELEASE_DIR)
 	cp    README.md              $(RELEASE_DIR)
@@ -168,7 +161,6 @@ release: all copy
 	cp    ee/loader/neutrino.elf $(RELEASE_DIR)
 	cp    ee/loader/version.txt  $(RELEASE_DIR)
 	mkdir -p                     $(RELEASE_DIR)/udpfs_server/compressed_iso
-	rm -f $(RELEASE_DIR)/udpfs_server/*.py
-	cp    pc/udpfs_server.py     $(RELEASE_DIR)/udpfs_server
+	cp    pc/*.py                $(RELEASE_DIR)/udpfs_server
 	cp    pc/compressed_iso/*.py $(RELEASE_DIR)/udpfs_server/compressed_iso
 	7z a -t7z $(RELEASE_DIR).7z $(RELEASE_DIR)/*

@@ -25,18 +25,19 @@ MX4SIO             | slim       |![x](https://progress-bar.xyz/1150?scale=2200&s
 MMCE               | slim       |![x](https://progress-bar.xyz/1350?scale=2200&suffix=KB/s)                        | ![x](https://progress-bar.xyz/100) | File System  | `mmce`
 MX4SIO             | FAT + 70k  |![x](https://progress-bar.xyz/1500?scale=2200&suffix=KB/s)                        | ![x](https://progress-bar.xyz/60)  | Block Device | `mx4sio`
 MMCE               | FAT + 70k  |![x](https://progress-bar.xyz/1700?scale=2200&suffix=KB/s)                        | ![x](https://progress-bar.xyz/100) | File System  | `mmce`
+DVR PFS            | PSX DESR   |![x](https://progress-bar.xyz/3?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `dvr`
 iLink / IEEE1394   | FAT        |![x](https://progress-bar.xyz/6?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/10)  | Block Device | `ilink`
 UDPBD              | ALL        |![x](https://progress-bar.xyz/10?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | Block Device | `udpbd`
 UDPFS              | ALL        |![x](https://progress-bar.xyz/10?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | File System  | `udpfs`
-SMB (read-only)    | ALL        | not measured on a PS2                                                            | ![x](https://progress-bar.xyz/100) | File System  | `smb`
-NFS (read-only)    | ALL        | not measured on a PS2                                                            | ![x](https://progress-bar.xyz/100) | File System  | `nfs`
+SMB (read-only)    | FAT        |![x](https://progress-bar.xyz/5?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `smb`
+NFS (read-only)    | FAT        |![x](https://progress-bar.xyz/5?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `nfs`
 ATA (internal HDD) | FAT        |![x](https://progress-bar.xyz/30?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | Block Device | `ata`
 
 Clarifying information:
 
 - **PS2 model**: The older FAT PS2 models and the first slim PS2 model (70k) have the original PS1 MIPS R3000 CPU. Later slim PS2 models have a new CPU with 'DECKARD' emulating the MIPS R3000. This is why there is a speed difference between those two groups of PS2 models.
 
-- **Speed**: USB, MX4SIO and MMCE have been tested with neutrino v1.5.0. The other speeds are based on older tests and should serve as an indication. For proper emulation of the ps2 DVD drive a speed of at least 2.2MB/s is needed. The slower the speed, the more likely video's will stutter. Due to game-bugs, some games will not even run if the device is too slow.
+- **Speed**: USB, MX4SIO and MMCE have been tested with neutrino v1.5.0. The other speeds are based on older tests and should serve as an indication. For proper emulation of the ps2 DVD drive a speed of at least 2.2MB/s is needed. The slower the speed, the more likely video's will stutter. Due to game-bugs, some games will not even run if the device is too slow. For SMB and NFS the speed is that of a 16 kbyte read as neutrino issues them, on a FAT PS2 over 100 Mbit: enough for the DVD drive at full speed, the most it can read was not measured.
 
 - **Device comp.**: how many devices will work with neutrino. For instance most USB sticks work, but some (mostly USB3.0 sticks) don't work. With mx4sio, many SD cards are not compatible, etc... Don't hold these values for fact, they are based on my personal observations and should give you an indication on what devices would fit your need.
 
@@ -96,6 +97,7 @@ Options:
                     - mmce   (file system)
                     - smb    (file system, read-only)
                     - nfs    (file system, read-only)
+                    - dvr    (file system, PSX DVR)
 
   -bsdfs=<driver>   Backing store fileystem drivers used for block device, supported are:
                     - exfat (default)
@@ -131,9 +133,7 @@ Options:
   -gc=<compat>      Game compatibility modes, supported are:
                     - 0: IOP: Fast reads (sceCdRead)
                     - 1: dummy
-                    - 2: IOP: Sync reads (sceCdRead)
                     - 3: EE : Unhook syscalls
-                    - 5: IOP: Emulate DVD-DL
                     - 7: IOP: Fix game buffer overrun
                     Multiple options possible, for example -gc=23
 
@@ -178,6 +178,7 @@ Usage examples:
   neutrino.elf -dvd=smb:path/to/filename.iso
   neutrino.elf -dvd=nfs:path/to/filename.iso
   neutrino.elf -dvd=ata:path/to/filename.iso
+  neutrino.elf -dvd=dvr_pfs0:path/to/filename.iso
   neutrino.elf -bsd=ata -bsdfs=hdl -dvd=hdl:filename.iso
   neutrino.elf -bsd=udpbd -bsdfs=bd -dvd=bdfs:udp0p0
 ```
@@ -189,6 +190,11 @@ file server, over the network adapter. It uses
 [usmb2](https://github.com/sahlberg/usmb2), a minimal SMB2 client with its
 own tiny TCP/IP stack. Only DVD images are supported: the driver is
 read-only, so it cannot hold HDD or memory card images.
+
+On a fat PS2 over 100 Mbit, a 16 kbyte read takes 3.1 ms (5.3 MB/s while
+reading), most of it DMA'd straight into the game's buffer, with any
+server. That is more than the DVD drive needs at full speed; the most the
+backend can read was not measured.
 
 The network, server and login are module arguments in
 `config/bsd-smb.toml`, the same for `smb_ioman.irx` and `smb_fhi.irx`, and
@@ -210,6 +216,11 @@ network adapter. It uses [unfs4](https://github.com/sahlberg/unfs4), a
 minimal NFSv4.0 client, on the same tiny TCP/IP stack as SMB. Only DVD
 images are supported: the driver is read-only, so it cannot hold HDD or
 memory card images.
+
+On a fat PS2 over 100 Mbit, a 16 kbyte read from the Linux kernel's NFS
+server takes 2.9 ms (5.6 MB/s while reading), most of it DMA'd straight
+into the game's buffer, as with SMB: more than the DVD drive needs at
+full speed, and not the most the backend can read.
 
 The network, server and export are module arguments in
 `config/bsd-nfs.toml`, the same for `nfs_ioman.irx` and `nfs_fhi.irx`, and
@@ -284,6 +295,23 @@ Format | Extension | Compression          | Extra dependency
 ZSO    | `.zso`    | LZ4                  | `pip install lz4`
 CSO    | `.cso`    | zlib                 | none
 CHD    | `.chd`    | zlib/lzma/huff/flac  | `apt install libchdr0`
+
+## Building
+Neutrino is built with [ps2max](https://github.com/ps2max32/ps2max): its LLVM (clang and ld.lld for the EE and the IOP) and maxsdk (picolibc, the compiler-rt builtins and the IOP build rules). From ps2dev it only takes ps2sdk's IOP headers and a few of ps2sdk's prebuilt IOP modules (`udnl`, `eesync`, `iomanX`, `fileXio`, the BDM drivers). The EE programs do not use an SDK: `ee/mini` has the little of ps2sdk they need, on the PS2's BIOS.
+
+In a ps2max tree, with LLVM and maxsdk built (`build-llvm.sh` and `build-libs.sh`), neutrino in `apps/neutrino`:
+
+```sh
+git submodule update --init   # usmb2, unfs4, mmceman
+make                          # IOP modules, ee_core.elf and neutrino.elf, in build/apps/neutrino
+make release                  # releases/neutrino_<version>.7z: neutrino.elf, config/, modules/, the PC server
+```
+
+`PS2MAX=<dir>` names another ps2max tree, `PS2MAX_IRX=<dir>` another directory of ps2sdk's IOP modules, `OUT=<dir>` another build directory. `make copy` puts `neutrino.elf`, `version.txt` and `modules/` in `ee/loader`, next to `config/`, and `make run PS2_IP=<address>` starts it there on a PS2 with ps2link.
+
+`neutrino.elf` is packed: `ee/packer` compresses the loader with LZMA, and a small stub unpacks it when it starts (`neutrino_unpacked.elf` is the loader itself).
+
+The CI (`.github/workflows/ps2.yml`) builds with the LLVM and maxsdk commits that `ps2max.deps` names, and keeps the release package of every push as an artifact.
 
 ## Online play (experimental, UDPFS only)
 
