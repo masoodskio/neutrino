@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <sysclib.h>
 #include <xmodload.h>
+#include "elf.h"
 #include "ioplib.h"
 #include "adapter.h"
 #define VIRTUAL_ID 0x1f01
@@ -37,7 +38,13 @@ static int hook_start(int id,char *name,int n,char *args,int *res)
 }
 static int hook_loadbuf(void *image)
 {
-    ModuleStatus status; int id=old_loadbuf(image);
+    const elf_header_t *eh=image;
+    const elf_pheader_t *eph=(const elf_pheader_t *)((const uint8_t *)image+eh->phoff);
+    ModuleStatus status; int id;
+    /* The name is in the image's .iopmod. Loading the original only to ask for its name takes
+       IOP memory the game may not have left at this point. */
+    if(name_is_ent((const char *)image+eph->offset+0x1a)) return VIRTUAL_ID;
+    id=old_loadbuf(image);
     if(id<0) return id;
     memset(&status,0,sizeof(status));
     if(old_refer(id,&status)>=0 && name_is_ent(status.name)) {
