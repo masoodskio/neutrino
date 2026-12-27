@@ -97,19 +97,23 @@ static int smap_inet_start(void *priv, int flags)
     if (g_dev_ops.evfid >= 0) SetEventFlag(g_dev_ops.evfid, sceInetDevEFP_StartDone);
     return 0;
 }
+/* -1: a frame is still on its way through smap_inet_rx_cb */
 static int smap_inet_stop(void *priv, int flags)
 {
+    int busy;
     (void)priv; (void)flags;
     g_started = 0;
     g_dev_ops.flags &= ~(sceInetDevF_Up | sceInetDevF_Running);
-    smap_register_game_rx_callback(NULL); /* returns once no frame is on its way through smap_inet_rx_cb */
+    /* Returns once no frame is on its way through smap_inet_rx_cb, or -2 after about 100 ms. -1 is smap_eenet's
+       adapter: then smap_inet_rx_cb was not in use. */
+    busy = smap_register_game_rx_callback(NULL) == -2;
     /* Drain any pending TX packets cleanly */
     if (g_netdev_pkt_deq != NULL && g_netdev_free_pkt != NULL) {
         sceInetPkt_t *pkt;
         while ((pkt = g_netdev_pkt_deq(&g_dev_ops.sndq)) != NULL)
             g_netdev_free_pkt(&g_dev_ops, pkt);
     }
-    return 0;
+    return busy ? -1 : 0;
 }
 static int smap_inet_xmit(void *priv, int flags)
 {
@@ -224,15 +228,17 @@ static int smap_inet_attach(void)
     g_attached = 1;
     return 0;
 }
-static void smap_inet_detach(void)
+/* -1: smap_inet_rx_cb still runs and needs the NETDEV functions. All of it stays, for a later call to take down. */
+static int smap_inet_detach(void)
 {
-    if (!g_attached) return;
-    smap_inet_stop(&g_dev_ops, 0);
+    if (!g_attached) return 0;
+    if (smap_inet_stop(&g_dev_ops, 0) < 0) return -1;
     if (g_netdev_unregister != NULL) g_netdev_unregister(&g_dev_ops);
     g_attached = 0;
     g_netdev_register = NULL; g_netdev_unregister = NULL;
     g_netdev_pkt_enq = NULL; g_netdev_pkt_deq = NULL;
     g_netdev_alloc_pkt = NULL; g_netdev_free_pkt = NULL;
+    return 0;
 }
 static int Hook_LoadStartModule(char *modpath, int arg_len, char *args, int *modres)
 {
@@ -278,7 +284,7 @@ static int Hook_LoadModuleWithOption(const char *modpath, const LMWOoption *opti
 static int Hook_StopModule(int id, int arg_len, char *args, int *modres)
 {
     if (id == SHIM_FAKE_MOD_ID) {
-        smap_inet_detach();
+        if (smap_inet_detach() < 0) return -209; /* KE_CAN_NOT_STOP */
         if (modres != NULL) *modres = MODULE_NO_RESIDENT_END;
         return SHIM_FAKE_MOD_ID;
     }
@@ -286,7 +292,10 @@ static int Hook_StopModule(int id, int arg_len, char *args, int *modres)
 }
 static int Hook_UnloadModule(int id)
 {
-    if (id == SHIM_FAKE_MOD_ID) { smap_inet_detach(); return SHIM_FAKE_MOD_ID; }
+    if (id == SHIM_FAKE_MOD_ID) {
+        if (smap_inet_detach() < 0) return -210; /* KE_NOT_STOPPED */
+        return SHIM_FAKE_MOD_ID;
+    }
     return org_UnloadModule(id);
 }
 static int Hook_SearchModuleByName(const char *modname)

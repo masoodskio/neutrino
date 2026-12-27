@@ -133,7 +133,7 @@ int smap_register_game_rx_callback(int (*cb)(uint16_t,const uint8_t *,uint16_t))
 int smap_claim_game_rx_callback(int (*cb)(uint16_t,const uint8_t *,uint16_t))
 {
     int old; if(!cb) return -1; CpuSuspendIntr(&old);
-    if(g_game_rx_callback && g_game_rx_callback!=cb) { CpuResumeIntr(old); return -1; }
+    if(g_game_rx_callback ? g_game_rx_callback!=cb : g_game_rx_busy) { CpuResumeIntr(old); return -1; }
     g_game_rx_owner=cb; g_game_rx_callback=cb; CpuResumeIntr(old); return 0;
 }
 int smap_release_game_rx_callback(int (*cb)(uint16_t,const uint8_t *,uint16_t))
