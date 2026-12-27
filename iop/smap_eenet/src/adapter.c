@@ -262,6 +262,8 @@ done:
         TerminateThread(rpc_id); DeleteThread(rpc_id); rpc_id=-1;
     }
     if(registered) { d_unregister(&desc,&ep); registered=0; }
+    /* Their users, the credit handler and the RPC thread, are gone. */
+    DeleteSema(rx_credit); DeleteSema(rpc_up); rx_credit=rpc_up=-1;
     ExitThread();
 }
 int eent_loaded(void) { return loaded; }
